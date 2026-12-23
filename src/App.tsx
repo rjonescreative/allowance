@@ -41,7 +41,7 @@ function Login({ onSignedIn, onCancel }: { onSignedIn: (me: Me) => void; onCance
   return (
     <main className="login">
       <img src="/icon.svg" alt="" className="login-icon" />
-      <h1>Allowance</h1>
+      <h1>Kids Allowance</h1>
       <form onSubmit={submit} className="login-form">
         <label htmlFor="pw">Grown-up password</label>
         <input
@@ -163,7 +163,7 @@ function AdultView({ onSignedOut, onKidMode }: { onSignedOut: () => void; onKidM
   return (
     <div className="adult">
       <header className="topbar">
-        <h1>Allowance</h1>
+        <h1>Kids Allowance</h1>
         <div className="topbar-actions">
           <button className="icon-btn" aria-label="Settings" onClick={() => setSettingsOpen(true)}>
             <GearIcon />
