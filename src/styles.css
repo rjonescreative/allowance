@@ -285,3 +285,20 @@ input:focus, select:focus { outline: none; border-color: var(--brand); }
 .swatch.emoji.none { color: var(--muted); font-size: 22px; }
 /* The customize panel keeps the app's normal colors, whatever theme is behind it. */
 .kid-view.themed .sheet { color: var(--ink); text-align: left; }
+.kid-history-btn {
+  position: fixed;
+  left: calc(16px + env(safe-area-inset-left, 0px));
+  bottom: calc(16px + var(--safe-bottom));
+  height: 52px;
+  padding: 0 20px;
+  border-radius: 26px;
+  border: 0;
+  background: rgba(255, 255, 255, 0.85);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
+  font-weight: 700;
+  color: #1d2421;
+  cursor: pointer;
+  z-index: 2;
+}
+.kid-history-btn:active { transform: scale(0.96); }
+.kid-view.themed .tx { padding-right: 14px; }

@@ -345,6 +345,21 @@ app.get("/api/link/:code", async (c) => {
   });
 });
 
+/** A kid's own transactions, newest first. Read-only; same "<createdAt>|<id>" paging as the grown-up log. */
+app.get("/api/link/:code/transactions", async (c) => {
+  const kid = await kidByCode(c);
+  if (!kid) return c.json({ error: "Not found" }, 404);
+  const [beforeAt, beforeId] = (c.req.query("before") ?? "").split("|");
+  const paged = Boolean(beforeAt && beforeId);
+  const stmt = c.env.DB.prepare(
+    "SELECT id, amount_cents AS amountCents, note, created_at AS createdAt FROM transactions WHERE kid_id = ? " +
+      (paged ? "AND (created_at < ? OR (created_at = ? AND id < ?)) " : "") +
+      "ORDER BY created_at DESC, id DESC LIMIT 100",
+  );
+  const { results } = await (paged ? stmt.bind(kid.id, beforeAt, beforeAt, Number(beforeId)) : stmt.bind(kid.id)).all();
+  return c.json({ transactions: results });
+});
+
 /** The one thing a kid link can change: its own page's look (from the fixed choices in themes.ts). */
 app.put("/api/link/:code/theme", async (c) => {
   const kid = await kidByCode(c);

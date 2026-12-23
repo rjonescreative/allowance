@@ -1,5 +1,5 @@
 import { CSSProperties, useCallback, useEffect, useState } from "react";
-import { api, ApiError, LinkKid, money } from "./api";
+import { api, ApiError, KidTx, LinkKid, money, signedMoney } from "./api";
 import { Avatar, Sheet } from "./ui";
 import { ACCENTS, accentOf, BACKGROUNDS, backgroundOf, EMOJIS, KidTheme, readable } from "./themes";
 
@@ -8,6 +8,7 @@ export function KidLinkView({ code }: { code: string }) {
   const [kid, setKid] = useState<LinkKid | null>(null);
   const [gone, setGone] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [showHistory, setShowHistory] = useState(false);
 
   useEffect(() => {
     // Home Screen: start at this link (not the sign-in page) and use the kid's name.
@@ -85,9 +86,14 @@ export function KidLinkView({ code }: { code: string }) {
       <h1 className="kid-name">{kid.name}</h1>
       <p className="kid-total">{money(kid.balanceCents)}</p>
 
+      <button className="kid-history-btn" onClick={() => setShowHistory(true)}>
+        History
+      </button>
       <button className="kid-customize" onClick={() => setEditing(true)} aria-label="Make it yours">
         🎨
       </button>
+
+      {showHistory && <KidHistory code={code} name={kid.name} total={kid.balanceCents} onClose={() => setShowHistory(false)} />}
 
       {editing && <Customize theme={kid.theme} onChange={save} onClose={() => setEditing(false)} />}
     </main>
@@ -159,6 +165,71 @@ function Customize({ theme, onChange, onClose }: { theme: KidTheme; onChange: (t
           ))}
         </div>
       </section>
+    </Sheet>
+  );
+}
+
+const dayFmt = new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric", year: "numeric" });
+
+/** Read-only list of this kid's own money changes. */
+function KidHistory({ code, name, total, onClose }: { code: string; name: string; total: number; onClose: () => void }) {
+  const [rows, setRows] = useState<KidTx[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [more, setMore] = useState(false);
+
+  const load = useCallback(
+    async (before?: KidTx) => {
+      setLoading(true);
+      try {
+        const page = await api.linkTransactions(code, before);
+        setRows((r) => (before ? [...r, ...page] : page));
+        setMore(page.length === 100);
+      } finally {
+        setLoading(false);
+      }
+    },
+    [code],
+  );
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const groups: { day: string; items: KidTx[] }[] = [];
+  for (const tx of rows) {
+    const day = dayFmt.format(new Date(tx.createdAt));
+    const last = groups[groups.length - 1];
+    if (last?.day === day) last.items.push(tx);
+    else groups.push({ day, items: [tx] });
+  }
+
+  return (
+    <Sheet title={`${name}'s history`} onClose={onClose}>
+      <p className="muted center">
+        Total now <strong>{money(total)}</strong>
+      </p>
+      {!loading && rows.length === 0 && <p className="muted center">Nothing here yet.</p>}
+      {groups.map((g) => (
+        <section key={g.day} className="tx-day">
+          <h3>{g.day}</h3>
+          <ul className="tx-list">
+            {g.items.map((tx) => (
+              <li key={tx.id} className="tx">
+                <div className="tx-main">
+                  <span className="tx-note">{tx.note}</span>
+                </div>
+                <span className={`tx-amt ${tx.amountCents < 0 ? "neg" : "pos"}`}>{signedMoney(tx.amountCents)}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+      {loading && <p className="muted center">Loading…</p>}
+      {more && !loading && (
+        <button className="btn ghost full" onClick={() => load(rows[rows.length - 1])}>
+          Show older
+        </button>
+      )}
     </Sheet>
   );
 }
