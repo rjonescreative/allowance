@@ -30,7 +30,7 @@ export const ACCENTS: Accent[] = [
   { id: "black", label: "Black", color: "#16181d" },
 ];
 
-export const EMOJIS = ["🦖", "🚀", "⚽", "🏀", "🎮", "🦄", "🐶", "🐱", "🦈", "🐉", "🌈", "⭐", "🔥", "💎", "🍕", "🎨", "🎸", "👑"];
+export const EMOJIS = ["🦖", "🚀", "⚽", "🏀", "🎮", "🦄", "🐶", "🐱", "🐔", "🦈", "🐉", "🌈", "⭐", "🔥", "💎", "🍕", "🎨", "🎸", "👑"];
 
 export type KidTheme = { bg: string; accent: string; emoji: string | null };
 
