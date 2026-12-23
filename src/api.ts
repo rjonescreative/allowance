@@ -1,5 +1,7 @@
 export type Me = { role: "adult" | "kid"; kidId: string | null; label?: string | null };
-export type Kid = { id: string; name: string; photoUpdated: number | null; balanceCents: number };
+import type { KidTheme } from "./themes";
+
+export type Kid = { id: string; name: string; photoUpdated: number | null; balanceCents: number; theme: KidTheme };
 export type Tx = {
   id: number;
   kidId: string;
@@ -63,11 +65,12 @@ export const api = {
   devices: () => request<{ devices: DeviceRow[]; currentId: string }>("GET", "/api/devices"),
   revokeDevice: (id: string) => request("DELETE", `/api/devices/${id}`),
   link: (code: string) => request<LinkKid>("GET", `/api/link/${code}`),
+  saveLinkTheme: (code: string, theme: KidTheme) => request<{ theme: KidTheme }>("PUT", `/api/link/${code}/theme`, theme),
   kidLinks: () => request<{ links: KidLink[] }>("GET", "/api/kid-links").then((r) => r.links),
   newKidLink: (kidId: string) => request<{ code: string }>("POST", `/api/kids/${kidId}/link`),
 };
 
-export type LinkKid = { id: string; name: string; balanceCents: number; photoUpdated: number | null };
+export type LinkKid = { id: string; name: string; balanceCents: number; photoUpdated: number | null; theme: KidTheme };
 export type KidLink = { id: string; name: string; code: string };
 export const kidLinkUrl = (code: string) => `${location.origin}/k/${code}`;
 /** The code in a /k/<code> address, or null on any other page. */

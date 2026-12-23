@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import type { Context } from "hono";
 import { getCookie, setCookie, deleteCookie } from "hono/cookie";
+import { cleanTheme, parseTheme } from "../src/themes";
 
 type Env = {
   DB: D1Database;
@@ -193,10 +194,10 @@ app.post("/api/logout", requireDevice, async (c) => {
 
 app.get("/api/kids", requireDevice, async (c) => {
   const { results } = await c.env.DB.prepare(
-    "SELECT k.id, k.name, k.photo_updated AS photoUpdated, COALESCE(SUM(t.amount_cents), 0) AS balanceCents " +
+    "SELECT k.id, k.name, k.photo_updated AS photoUpdated, k.theme, COALESCE(SUM(t.amount_cents), 0) AS balanceCents " +
       "FROM kids k LEFT JOIN transactions t ON t.kid_id = k.id GROUP BY k.id ORDER BY k.sort",
-  ).all();
-  return c.json({ kids: results });
+  ).all<Record<string, unknown> & { theme: string | null }>();
+  return c.json({ kids: results.map((k) => ({ ...k, theme: parseTheme(k.theme) })) });
 });
 
 app.get("/api/kids/:id/photo", requireDevice, async (c) => {
@@ -324,18 +325,33 @@ async function kidByCode(c: C) {
   const code = c.req.param("code") ?? "";
   if (!LINK_CODE.test(code)) return null;
   return c.env.DB.prepare(
-    "SELECT k.id, k.name, k.photo_updated AS photoUpdated, " +
+    "SELECT k.id, k.name, k.photo_updated AS photoUpdated, k.theme, " +
       "(SELECT COALESCE(SUM(amount_cents), 0) FROM transactions WHERE kid_id = k.id) AS balanceCents " +
       "FROM kids k WHERE k.link_code = ?",
   )
     .bind(code)
-    .first<{ id: string; name: string; photoUpdated: number | null; balanceCents: number }>();
+    .first<{ id: string; name: string; photoUpdated: number | null; theme: string | null; balanceCents: number }>();
 }
 
 app.get("/api/link/:code", async (c) => {
   const kid = await kidByCode(c);
   if (!kid) return c.json({ error: "This link doesn't work anymore" }, 404);
-  return c.json({ id: kid.id, name: kid.name, balanceCents: kid.balanceCents, photoUpdated: kid.photoUpdated });
+  return c.json({
+    id: kid.id,
+    name: kid.name,
+    balanceCents: kid.balanceCents,
+    photoUpdated: kid.photoUpdated,
+    theme: parseTheme(kid.theme),
+  });
+});
+
+/** The one thing a kid link can change: its own page's look (from the fixed choices in themes.ts). */
+app.put("/api/link/:code/theme", async (c) => {
+  const kid = await kidByCode(c);
+  if (!kid) return c.json({ error: "Not found" }, 404);
+  const theme = cleanTheme(await c.req.json().catch(() => null));
+  await c.env.DB.prepare("UPDATE kids SET theme = ? WHERE id = ?").bind(JSON.stringify(theme), kid.id).run();
+  return c.json({ theme });
 });
 
 app.get("/api/link/:code/photo", async (c) => {

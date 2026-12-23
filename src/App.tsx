@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
-import { api, ApiError, guessDeviceLabel, Kid, LinkKid, linkCodeFromPath, Me, money, QuickButtons } from "./api";
+import { api, ApiError, guessDeviceLabel, Kid, linkCodeFromPath, Me, money, QuickButtons } from "./api";
 import { Avatar, Toast, ToastState } from "./ui";
 import { AdjustSheet, AdjustMode } from "./AdjustSheet";
 import { HistorySheet } from "./HistorySheet";
+import { KidLinkView } from "./KidLinkView";
 import { SettingsSheet } from "./SettingsSheet";
 
 export default function App() {
@@ -71,62 +72,6 @@ function Login({ onSignedIn, onCancel }: { onSignedIn: (me: Me) => void; onCance
   );
 }
 
-// ---------- private kid link: /k/<code> ----------
-
-function KidLinkView({ code }: { code: string }) {
-  const [kid, setKid] = useState<LinkKid | null>(null);
-  const [gone, setGone] = useState(false);
-
-  useEffect(() => {
-    // Home Screen: start at this link (not the sign-in page) and use the kid's name.
-    document.querySelector('link[rel="manifest"]')?.setAttribute("href", `/api/link/${code}/manifest`);
-  }, [code]);
-
-  const load = useCallback(() => {
-    api.link(code).then(
-      (k) => {
-        setKid(k);
-        setGone(false);
-        document.title = `${k.name}'s Allowance`;
-        document.querySelector('meta[name="apple-mobile-web-app-title"]')?.setAttribute("content", k.name);
-      },
-      (e) => e instanceof ApiError && e.status === 404 && setGone(true),
-    );
-  }, [code]);
-
-  useEffect(() => {
-    load();
-    const onVis = () => document.visibilityState === "visible" && load();
-    document.addEventListener("visibilitychange", onVis);
-    return () => document.removeEventListener("visibilitychange", onVis);
-  }, [load]);
-
-  if (gone) {
-    return (
-      <main className="kid-view">
-        <img src="/icon.svg" alt="" className="login-icon" />
-        <p className="hint">This link doesn't work anymore. Ask a grown-up for a new one.</p>
-      </main>
-    );
-  }
-
-  return (
-    <main className="kid-view">
-      {kid && (
-        <>
-          {kid.photoUpdated ? (
-            <img className="avatar" src={`/api/link/${code}/photo?v=${kid.photoUpdated}`} alt={kid.name} style={{ width: 220, height: 220 }} />
-          ) : (
-            <Avatar kid={{ id: kid.id, name: kid.name, photoUpdated: null }} size={220} />
-          )}
-          <h1 className="kid-name">{kid.name}</h1>
-          <p className={`kid-total ${kid.balanceCents < 0 ? "neg" : ""}`}>{money(kid.balanceCents)}</p>
-        </>
-      )}
-    </main>
-  );
-}
-
 // ---------- adult mode ----------
 
 function AdultView({ onSignedOut }: { onSignedOut: () => void }) {
@@ -191,7 +136,9 @@ function AdultView({ onSignedOut }: { onSignedOut: () => void }) {
             <div className="kid-card-head">
               <Avatar kid={kid} size={88} />
               <div>
-                <h2>{kid.name}</h2>
+                <h2>
+                  {kid.name} {kid.theme.emoji && <span aria-hidden>{kid.theme.emoji}</span>}
+                </h2>
                 <p className={`balance ${kid.balanceCents < 0 ? "neg" : ""}`}>{money(kid.balanceCents)}</p>
               </div>
             </div>
