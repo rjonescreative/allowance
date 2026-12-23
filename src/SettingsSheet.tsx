@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { api, DeviceRow, Kid, Me, money, parseDollars, QuickButtons, resizePhoto } from "./api";
+import { api, DeviceRow, Kid, KidLink, kidLinkUrl, money, parseDollars, QuickButtons, resizePhoto } from "./api";
 import { Avatar, Sheet } from "./ui";
 
 const when = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric" });
@@ -11,7 +11,6 @@ export function SettingsSheet({
   onQuickSaved,
   onPhotoChanged,
   onSignedOut,
-  onKidMode,
 }: {
   kids: Kid[];
   quick: QuickButtons;
@@ -19,13 +18,12 @@ export function SettingsSheet({
   onQuickSaved: (q: QuickButtons) => void;
   onPhotoChanged: () => void;
   onSignedOut: () => void;
-  onKidMode: (me: Me) => void;
 }) {
   return (
     <Sheet title="Settings" onClose={onClose}>
       <QuickButtonSettings quick={quick} onSaved={onQuickSaved} />
       <PhotoSettings kids={kids} onChanged={onPhotoChanged} />
-      <KidModeSettings kids={kids} onKidMode={onKidMode} />
+      <KidLinkSettings />
       <DeviceSettings kids={kids} onSignedOut={onSignedOut} />
     </Sheet>
   );
@@ -130,34 +128,70 @@ function PhotoSettings({ kids, onChanged }: { kids: Kid[]; onChanged: () => void
   );
 }
 
-function KidModeSettings({ kids, onKidMode }: { kids: Kid[]; onKidMode: (me: Me) => void }) {
-  const [kidId, setKidId] = useState(kids[0]?.id ?? "");
-  const kid = kids.find((k) => k.id === kidId);
+function KidLinkSettings() {
+  const [links, setLinks] = useState<KidLink[]>([]);
+  const [status, setStatus] = useState<Record<string, string>>({});
 
-  const go = async () => {
-    if (!kid) return;
-    if (!confirm(`Switch this device to ${kid.name}'s kid mode? It will only show ${kid.name}'s total. You'll need the password to switch back.`)) return;
-    onKidMode(await api.kidMode(kid.id));
+  useEffect(() => {
+    api.kidLinks().then(setLinks, () => {});
+  }, []);
+
+  const say = (id: string, text: string) => setStatus((s) => ({ ...s, [id]: text }));
+
+  const share = async (l: KidLink) => {
+    const url = kidLinkUrl(l.code);
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: `${l.name}'s Allowance`, url });
+        return;
+      } catch (e) {
+        if (e instanceof DOMException && e.name === "AbortError") return;
+      }
+    }
+    await navigator.clipboard.writeText(url);
+    say(l.id, "Link copied");
+  };
+
+  const copy = async (l: KidLink) => {
+    await navigator.clipboard.writeText(kidLinkUrl(l.code));
+    say(l.id, "Link copied");
+  };
+
+  const replace = async (l: KidLink) => {
+    if (!confirm(`Make a new link for ${l.name}? The old link stops working on every device that has it.`)) return;
+    const { code } = await api.newKidLink(l.id);
+    setLinks((ls) => ls.map((x) => (x.id === l.id ? { ...x, code } : x)));
+    say(l.id, "New link made. Send it to their device.");
   };
 
   return (
     <section className="settings-section">
-      <h3>Kid mode on this device</h3>
+      <h3>Kid links</h3>
       <p className="muted">
-        Use this on a kid's iPad or phone after signing in. The device then shows only that kid's total and can't make changes.
+        Each kid has a private link that shows only their own total, with no sign-in. Open it on their device and use
+        Share → Add to Home Screen. Anyone with a link can see that kid's total, so only send it to their device.
       </p>
-      <div className="row">
-        <select value={kidId} onChange={(e) => setKidId(e.target.value)} aria-label="Kid">
-          {kids.map((k) => (
-            <option key={k.id} value={k.id}>
-              {k.name}
-            </option>
-          ))}
-        </select>
-        <button className="btn small" onClick={go}>
-          Switch to kid mode
-        </button>
-      </div>
+      <ul className="device-list">
+        {links.map((l) => (
+          <li key={l.id}>
+            <div>
+              <strong>{l.name}</strong>
+              {status[l.id] && <div className="muted small">{status[l.id]}</div>}
+            </div>
+            <div className="row">
+              <button className="btn small" onClick={() => share(l)}>
+                Share
+              </button>
+              <button className="btn small ghost" onClick={() => copy(l)}>
+                Copy
+              </button>
+              <button className="btn small ghost danger" onClick={() => replace(l)}>
+                New link
+              </button>
+            </div>
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }
@@ -188,8 +222,6 @@ function DeviceSettings({ kids, onSignedOut }: { kids: Kid[]; onSignedOut: () =>
     load();
   };
 
-  const kidName = (id: string | null) => kids.find((k) => k.id === id)?.name ?? "kid";
-
   return (
     <section className="settings-section">
       <h3>Signed-in devices</h3>
@@ -200,7 +232,7 @@ function DeviceSettings({ kids, onSignedOut }: { kids: Kid[]; onSignedOut: () =>
               <strong>{d.label ?? "Device"}</strong>
               {d.id === currentId && <span className="tag">this device</span>}
               <div className="muted small">
-                {d.role === "adult" ? "Grown-up" : `Kid mode · ${kidName(d.kidId)}`} · last used {when.format(new Date(d.lastSeen))}
+                Last used {when.format(new Date(d.lastSeen))}
               </div>
             </div>
             <button className="btn small ghost danger" onClick={() => revoke(d)}>

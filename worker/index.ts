@@ -61,17 +61,17 @@ function clientIp(c: C): string {
   return c.req.header("CF-Connecting-IP") ?? "local";
 }
 
-async function issueDevice(c: C, role: "adult" | "kid", kidId: string | null, label: string | null) {
+async function issueAdultDevice(c: C, label: string | null) {
   const token = randomToken();
   const id = crypto.randomUUID();
   const t = nowIso();
   await c.env.DB.prepare(
     "INSERT INTO devices (id, token_hash, role, kid_id, label, created_at, last_seen) VALUES (?, ?, ?, ?, ?, ?, ?)",
   )
-    .bind(id, await sha256Hex(token), role, kidId, label, t, t)
+    .bind(id, await sha256Hex(token), "adult", null, label, t, t)
     .run();
   setDeviceCookie(c, token);
-  return { id, role, kid_id: kidId, label, last_seen: t } satisfies Device;
+  return { id, role: "adult", kid_id: null, label, last_seen: t } satisfies Device;
 }
 
 function setDeviceCookie(c: C, token: string) {
@@ -129,7 +129,7 @@ app.use("/api/*", async (c, next) => {
 
 const requireDevice = async (c: C, next: () => Promise<void>) => {
   const device = await currentDevice(c);
-  if (!device) return c.json({ error: "Not signed in" }, 401);
+  if (!device || device.role !== "adult") return c.json({ error: "Not signed in" }, 401);
   c.set("device", device);
   await next();
 };
@@ -138,11 +138,6 @@ const requireAdult = async (c: C, next: () => Promise<void>) => {
   if (c.get("device").role !== "adult") return c.json({ error: "Adults only" }, 403);
   await next();
 };
-
-/** Kids may only see themselves. */
-function canSeeKid(device: Device, kidId: string) {
-  return device.role === "adult" || device.kid_id === kidId;
-}
 
 // ---------- auth ----------
 
@@ -171,11 +166,11 @@ app.post("/api/login", async (c) => {
   }
 
   await c.env.DB.prepare("DELETE FROM login_attempts WHERE ip = ?").bind(ip).run();
-  // Replace whatever this device was before (e.g. a kid device switching to adult).
+  // Replace any earlier sign-in on this browser.
   const old = getCookie(c, COOKIE, "host");
   if (old) await c.env.DB.prepare("DELETE FROM devices WHERE token_hash = ?").bind(await sha256Hex(old)).run();
   const label = cleanNote(body.label) ?? "Adult device";
-  const device = await issueDevice(c, "adult", null, label);
+  const device = await issueAdultDevice(c, label);
   return c.json({ role: device.role, kidId: null });
 });
 
@@ -194,35 +189,18 @@ app.post("/api/logout", requireDevice, async (c) => {
   return c.json({ ok: true });
 });
 
-/** Turn this (adult) device into a kid-only device for one kid. */
-app.post("/api/kid-mode", requireDevice, requireAdult, async (c) => {
-  const body = await c.req.json().catch(() => ({}));
-  const kid = await c.env.DB.prepare("SELECT id, name FROM kids WHERE id = ?")
-    .bind(String(body.kidId ?? ""))
-    .first<{ id: string; name: string }>();
-  if (!kid) return c.json({ error: "Unknown kid" }, 400);
-  await c.env.DB.prepare("DELETE FROM devices WHERE id = ?").bind(c.get("device").id).run();
-  await issueDevice(c, "kid", kid.id, `${kid.name}'s device`);
-  return c.json({ role: "kid", kidId: kid.id });
-});
-
 // ---------- kids ----------
 
 app.get("/api/kids", requireDevice, async (c) => {
-  const d = c.get("device");
-  const sql =
+  const { results } = await c.env.DB.prepare(
     "SELECT k.id, k.name, k.photo_updated AS photoUpdated, COALESCE(SUM(t.amount_cents), 0) AS balanceCents " +
-    "FROM kids k LEFT JOIN transactions t ON t.kid_id = k.id " +
-    (d.role === "kid" ? "WHERE k.id = ? " : "") +
-    "GROUP BY k.id ORDER BY k.sort";
-  const stmt = c.env.DB.prepare(sql);
-  const { results } = await (d.role === "kid" ? stmt.bind(d.kid_id) : stmt).all();
+      "FROM kids k LEFT JOIN transactions t ON t.kid_id = k.id GROUP BY k.id ORDER BY k.sort",
+  ).all();
   return c.json({ kids: results });
 });
 
 app.get("/api/kids/:id/photo", requireDevice, async (c) => {
   const id = c.req.param("id")!;
-  if (!canSeeKid(c.get("device"), id)) return c.json({ error: "Not allowed" }, 403);
   const row = await c.env.DB.prepare("SELECT photo, photo_type FROM kids WHERE id = ?")
     .bind(id)
     .first<{ photo: ArrayBuffer | number[] | null; photo_type: string | null }>();
@@ -334,6 +312,78 @@ app.get("/api/devices", requireDevice, requireAdult, async (c) => {
 app.delete("/api/devices/:id", requireDevice, requireAdult, async (c) => {
   await c.env.DB.prepare("DELETE FROM devices WHERE id = ?").bind(c.req.param("id")).run();
   return c.json({ ok: true });
+});
+
+// ---------- private kid links (/k/<code>) ----------
+// No sign-in: knowing the 128-bit code is the access. A code only ever reveals
+// its own kid's name, photo and total, and can't change anything.
+
+const LINK_CODE = /^[0-9a-f]{32}$/;
+
+async function kidByCode(c: C) {
+  const code = c.req.param("code") ?? "";
+  if (!LINK_CODE.test(code)) return null;
+  return c.env.DB.prepare(
+    "SELECT k.id, k.name, k.photo_updated AS photoUpdated, " +
+      "(SELECT COALESCE(SUM(amount_cents), 0) FROM transactions WHERE kid_id = k.id) AS balanceCents " +
+      "FROM kids k WHERE k.link_code = ?",
+  )
+    .bind(code)
+    .first<{ id: string; name: string; photoUpdated: number | null; balanceCents: number }>();
+}
+
+app.get("/api/link/:code", async (c) => {
+  const kid = await kidByCode(c);
+  if (!kid) return c.json({ error: "This link doesn't work anymore" }, 404);
+  return c.json({ id: kid.id, name: kid.name, balanceCents: kid.balanceCents, photoUpdated: kid.photoUpdated });
+});
+
+app.get("/api/link/:code/photo", async (c) => {
+  const kid = await kidByCode(c);
+  if (!kid) return c.body(null, 404);
+  const row = await c.env.DB.prepare("SELECT photo, photo_type FROM kids WHERE id = ?")
+    .bind(kid.id)
+    .first<{ photo: ArrayBuffer | number[] | null; photo_type: string | null }>();
+  if (!row?.photo) return c.body(null, 404);
+  const bytes = row.photo instanceof ArrayBuffer ? row.photo : new Uint8Array(row.photo);
+  return c.body(bytes, 200, { "Content-Type": row.photo_type ?? "image/jpeg" });
+});
+
+/** Home Screen manifest whose start page is the kid's own link. */
+app.get("/api/link/:code/manifest", async (c) => {
+  const kid = await kidByCode(c);
+  if (!kid) return c.json({ error: "Not found" }, 404);
+  const start = `/k/${c.req.param("code")}`;
+  return c.body(
+    JSON.stringify({
+      name: `${kid.name}'s Allowance`,
+      short_name: kid.name,
+      start_url: start,
+      scope: start,
+      display: "standalone",
+      background_color: "#f6f3ec",
+      theme_color: "#1f6f5c",
+      icons: [
+        { src: "/icon-192.png", sizes: "192x192", type: "image/png" },
+        { src: "/icon-512.png", sizes: "512x512", type: "image/png" },
+      ],
+    }),
+    200,
+    { "Content-Type": "application/manifest+json" },
+  );
+});
+
+app.get("/api/kid-links", requireDevice, requireAdult, async (c) => {
+  const { results } = await c.env.DB.prepare("SELECT id, name, link_code AS code FROM kids ORDER BY sort").all();
+  return c.json({ links: results });
+});
+
+/** Make a new link for a kid; the old one stops working immediately. */
+app.post("/api/kids/:id/link", requireDevice, requireAdult, async (c) => {
+  const code = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
+  const res = await c.env.DB.prepare("UPDATE kids SET link_code = ? WHERE id = ?").bind(code, c.req.param("id")).run();
+  if (!res.meta.changes) return c.json({ error: "Unknown kid" }, 404);
+  return c.json({ code });
 });
 
 app.all("/api/*", (c) => c.json({ error: "Not found" }, 404));

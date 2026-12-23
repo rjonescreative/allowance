@@ -1,11 +1,16 @@
 import { useCallback, useEffect, useState } from "react";
-import { api, ApiError, guessDeviceLabel, Kid, Me, money, QuickButtons } from "./api";
+import { api, ApiError, guessDeviceLabel, Kid, LinkKid, linkCodeFromPath, Me, money, QuickButtons } from "./api";
 import { Avatar, Toast, ToastState } from "./ui";
 import { AdjustSheet, AdjustMode } from "./AdjustSheet";
 import { HistorySheet } from "./HistorySheet";
 import { SettingsSheet } from "./SettingsSheet";
 
 export default function App() {
+  const linkCode = linkCodeFromPath();
+  return linkCode ? <KidLinkView code={linkCode} /> : <SignedInApp />;
+}
+
+function SignedInApp() {
   const [me, setMe] = useState<Me | null | undefined>(undefined);
 
   useEffect(() => {
@@ -14,8 +19,7 @@ export default function App() {
 
   if (me === undefined) return <div className="splash" />;
   if (me === null) return <Login onSignedIn={setMe} />;
-  if (me.role === "kid") return <KidView />;
-  return <AdultView onSignedOut={() => setMe(null)} onKidMode={setMe} />;
+  return <AdultView onSignedOut={() => setMe(null)} />;
 }
 
 // ---------- sign in ----------
@@ -67,33 +71,42 @@ function Login({ onSignedIn, onCancel }: { onSignedIn: (me: Me) => void; onCance
   );
 }
 
-// ---------- kid mode ----------
+// ---------- private kid link: /k/<code> ----------
 
-function KidView() {
-  const [kid, setKid] = useState<Kid | null>(null);
-  const [askPassword, setAskPassword] = useState(false);
+function KidLinkView({ code }: { code: string }) {
+  const [kid, setKid] = useState<LinkKid | null>(null);
+  const [gone, setGone] = useState(false);
+
+  useEffect(() => {
+    // Home Screen: start at this link (not the sign-in page) and use the kid's name.
+    document.querySelector('link[rel="manifest"]')?.setAttribute("href", `/api/link/${code}/manifest`);
+  }, [code]);
 
   const load = useCallback(() => {
-    api.kids().then((k) => setKid(k[0] ?? null), () => {});
-  }, []);
+    api.link(code).then(
+      (k) => {
+        setKid(k);
+        setGone(false);
+        document.title = `${k.name}'s Allowance`;
+        document.querySelector('meta[name="apple-mobile-web-app-title"]')?.setAttribute("content", k.name);
+      },
+      (e) => e instanceof ApiError && e.status === 404 && setGone(true),
+    );
+  }, [code]);
 
   useEffect(() => {
     load();
-    // Refresh when the app comes back to the foreground.
     const onVis = () => document.visibilityState === "visible" && load();
     document.addEventListener("visibilitychange", onVis);
     return () => document.removeEventListener("visibilitychange", onVis);
   }, [load]);
 
-  if (askPassword) {
+  if (gone) {
     return (
-      <Login
-        onSignedIn={() => {
-          // Device is now an adult device; reload into adult mode.
-          location.reload();
-        }}
-        onCancel={() => setAskPassword(false)}
-      />
+      <main className="kid-view">
+        <img src="/icon.svg" alt="" className="login-icon" />
+        <p className="hint">This link doesn't work anymore. Ask a grown-up for a new one.</p>
+      </main>
     );
   }
 
@@ -101,21 +114,22 @@ function KidView() {
     <main className="kid-view">
       {kid && (
         <>
-          <Avatar kid={kid} size={220} />
+          {kid.photoUpdated ? (
+            <img className="avatar" src={`/api/link/${code}/photo?v=${kid.photoUpdated}`} alt={kid.name} style={{ width: 220, height: 220 }} />
+          ) : (
+            <Avatar kid={{ id: kid.id, name: kid.name, photoUpdated: null }} size={220} />
+          )}
           <h1 className="kid-name">{kid.name}</h1>
           <p className={`kid-total ${kid.balanceCents < 0 ? "neg" : ""}`}>{money(kid.balanceCents)}</p>
         </>
       )}
-      <button className="link grownup" onClick={() => setAskPassword(true)}>
-        Grown-ups
-      </button>
     </main>
   );
 }
 
 // ---------- adult mode ----------
 
-function AdultView({ onSignedOut, onKidMode }: { onSignedOut: () => void; onKidMode: (me: Me) => void }) {
+function AdultView({ onSignedOut }: { onSignedOut: () => void }) {
   const [kids, setKids] = useState<Kid[]>([]);
   const [quick, setQuick] = useState<QuickButtons | null>(null);
   const [adjust, setAdjust] = useState<{ kid: Kid; mode: AdjustMode } | null>(null);
@@ -236,7 +250,6 @@ function AdultView({ onSignedOut, onKidMode }: { onSignedOut: () => void; onKidM
           onQuickSaved={setQuick}
           onPhotoChanged={load}
           onSignedOut={onSignedOut}
-          onKidMode={onKidMode}
         />
       )}
 

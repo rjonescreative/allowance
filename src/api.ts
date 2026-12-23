@@ -47,7 +47,6 @@ export const api = {
   me: () => request<Me>("GET", "/api/me"),
   login: (password: string, label: string) => request<Me>("POST", "/api/login", { password, label }),
   logout: () => request("POST", "/api/logout"),
-  kidMode: (kidId: string) => request<Me>("POST", "/api/kid-mode", { kidId }),
   kids: () => request<{ kids: Kid[] }>("GET", "/api/kids").then((r) => r.kids),
   transactions: (kid?: string, before?: Tx) => {
     const q = new URLSearchParams();
@@ -63,7 +62,16 @@ export const api = {
   uploadPhoto: (kidId: string, blob: Blob) => request("PUT", `/api/kids/${kidId}/photo`, undefined, blob),
   devices: () => request<{ devices: DeviceRow[]; currentId: string }>("GET", "/api/devices"),
   revokeDevice: (id: string) => request("DELETE", `/api/devices/${id}`),
+  link: (code: string) => request<LinkKid>("GET", `/api/link/${code}`),
+  kidLinks: () => request<{ links: KidLink[] }>("GET", "/api/kid-links").then((r) => r.links),
+  newKidLink: (kidId: string) => request<{ code: string }>("POST", `/api/kids/${kidId}/link`),
 };
+
+export type LinkKid = { id: string; name: string; balanceCents: number; photoUpdated: number | null };
+export type KidLink = { id: string; name: string; code: string };
+export const kidLinkUrl = (code: string) => `${location.origin}/k/${code}`;
+/** The code in a /k/<code> address, or null on any other page. */
+export const linkCodeFromPath = () => location.pathname.match(/^\/k\/([0-9a-f]{32})\/?$/)?.[1] ?? null;
 
 const usd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
 export const money = (cents: number) => usd.format(cents / 100);

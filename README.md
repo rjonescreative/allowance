@@ -6,7 +6,8 @@ https://allowance.rjonescreative.com. Everything used fits the Workers Free plan
 ## How it works
 
 - **Adult mode**: all three kids with their photo and total; `+$1` / `+` / `−` / `−$1` buttons; a transaction log per kid or for everyone; settings.
-- **Kid mode**: one kid's photo and total, nothing else. Set it up by signing in on the kid's device, then **Settings → Kid mode on this device**. "Grown-ups" at the bottom switches back (needs the password).
+- **Kid links**: each kid has a private link (`/k/<code>`) showing only their photo and total, with no sign-in and no buttons.
+  Get them in **Settings → Kid links**, open one on the kid's device and add it to the Home Screen. **New link** retires the old one.
 - **Staying signed in**: signing in gives the device a random token in an HttpOnly cookie, renewed every time the app opens.
   On iPhone/iPad, add the site to the Home Screen *first*, then sign in from the Home Screen app: it keeps its own cookies apart from Safari.
   Settings lists every signed-in device and can remove any of them.
