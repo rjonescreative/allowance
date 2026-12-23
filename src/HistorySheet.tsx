@@ -14,11 +14,11 @@ export function HistorySheet({
   onChanged,
 }: {
   kids: Kid[];
-  initialKid: string | null;
+  initialKid: string;
   onClose: () => void;
   onChanged: () => void;
 }) {
-  const [kidId, setKidId] = useState<string | null>(initialKid);
+  const [kidId, setKidId] = useState<string>(initialKid);
   const [rows, setRows] = useState<Tx[]>([]);
   const [loading, setLoading] = useState(true);
   const [more, setMore] = useState(false);
@@ -29,7 +29,7 @@ export function HistorySheet({
       setLoading(true);
       setError("");
       try {
-        const page = await api.transactions(kidId ?? undefined, before);
+        const page = await api.transactions(kidId, before);
         setRows((r) => (append ? [...r, ...page] : page));
         setMore(page.length === PAGE);
       } catch (e) {
@@ -63,11 +63,8 @@ export function HistorySheet({
   }
 
   return (
-    <Sheet title={selected ? `${selected.name}'s transactions` : "All transactions"} onClose={onClose}>
+    <Sheet title={selected ? `${selected.name}'s transactions` : "Transactions"} onClose={onClose}>
       <div className="chips" role="tablist">
-        <button className={`chip ${kidId === null ? "on" : ""}`} onClick={() => setKidId(null)}>
-          Everyone
-        </button>
         {kids.map((k) => (
           <button key={k.id} className={`chip ${kidId === k.id ? "on" : ""}`} onClick={() => setKidId(k.id)}>
             {k.name}
@@ -93,7 +90,7 @@ export function HistorySheet({
                 <div className="tx-main">
                   <span className="tx-note">{tx.note}</span>
                   <span className="tx-meta">
-                    {!selected && <>{tx.kidName} · </>}
+                    
                     {timeFmt.format(new Date(tx.createdAt))}
                     {tx.source === "import" ? " · imported" : tx.deviceLabel ? ` · ${tx.deviceLabel}` : ""}
                   </span>

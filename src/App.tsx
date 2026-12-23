@@ -119,7 +119,7 @@ function AdultView({ onSignedOut, onKidMode }: { onSignedOut: () => void; onKidM
   const [kids, setKids] = useState<Kid[]>([]);
   const [quick, setQuick] = useState<QuickButtons | null>(null);
   const [adjust, setAdjust] = useState<{ kid: Kid; mode: AdjustMode } | null>(null);
-  const [history, setHistory] = useState<string | null | undefined>(undefined); // undefined = closed, null = all kids
+  const [history, setHistory] = useState<string | null>(null); // kid id whose transactions are open
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [toast, setToast] = useState<ToastState | null>(null);
   const [busyKid, setBusyKid] = useState<string | null>(null);
@@ -165,9 +165,6 @@ function AdultView({ onSignedOut, onKidMode }: { onSignedOut: () => void; onKidM
       <header className="topbar">
         <h1>Allowance</h1>
         <div className="topbar-actions">
-          <button className="btn small" onClick={() => setHistory(null)}>
-            All history
-          </button>
           <button className="icon-btn" aria-label="Settings" onClick={() => setSettingsOpen(true)}>
             <GearIcon />
           </button>
@@ -227,8 +224,8 @@ function AdultView({ onSignedOut, onKidMode }: { onSignedOut: () => void; onKidM
         />
       )}
 
-      {history !== undefined && (
-        <HistorySheet kids={kids} initialKid={history} onClose={() => setHistory(undefined)} onChanged={load} />
+      {history && (
+        <HistorySheet kids={kids} initialKid={history} onClose={() => setHistory(null)} onChanged={load} />
       )}
 
       {settingsOpen && quick && (
