@@ -6,6 +6,7 @@ import { cleanTheme, parseTheme } from "../src/themes";
 type Env = {
   DB: D1Database;
   ADULT_PASSWORD: string;
+  ASSETS: Fetcher;
 };
 
 type Device = {
@@ -418,5 +419,25 @@ app.post("/api/kids/:id/link", requireDevice, requireAdult, async (c) => {
 });
 
 app.all("/api/*", (c) => c.json({ error: "Not found" }, 404));
+
+/**
+ * Kid page. iPad/iPhone read Home Screen settings from the HTML as first sent, before any
+ * script runs, so put the kid's manifest (start page = this link) and name in it here.
+ */
+app.get("/k/:code", async (c) => {
+  const page = await c.env.ASSETS.fetch(new URL("/", c.req.url));
+  const kid = await kidByCode(c);
+  const res = new Response(page.body, page);
+  res.headers.set("Cache-Control", "no-store");
+  res.headers.set("X-Robots-Tag", "noindex, nofollow");
+  if (!kid) return res;
+  const code = c.req.param("code");
+  const title = `${kid.name}'s Allowance`;
+  return new HTMLRewriter()
+    .on('link[rel="manifest"]', { element: (e) => void e.setAttribute("href", `/api/link/${code}/manifest`) })
+    .on('meta[name="apple-mobile-web-app-title"]', { element: (e) => void e.setAttribute("content", kid.name) })
+    .on("title", { element: (e) => void e.setInnerContent(title) })
+    .transform(res);
+});
 
 export default app;
