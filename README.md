@@ -34,13 +34,11 @@ npm run db:migrate:remote
 npx wrangler secret put ADULT_PASSWORD  # choose a long passphrase
 ```
 
-Then each release:
+Then each release: push to `main`. The **Deploy** GitHub Action applies new migrations and deploys
+(`.github/workflows/deploy.yml`). It needs a `CLOUDFLARE_API_TOKEN` repo secret: a Cloudflare API token from the
+"Edit Cloudflare Workers" template with **Account → D1 → Edit** added. To deploy by hand instead: `npm run deploy`.
 
-```bash
-npm run deploy
-```
-
-New schema changes go in a new `migrations/000N_*.sql` file, applied with `npm run db:migrate:remote`.
+New schema changes go in a new `migrations/000N_*.sql` file; the Deploy action applies it on the next push.
 
 ## Importing old transactions
 
