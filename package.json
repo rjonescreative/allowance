@@ -1,0 +1,32 @@
+{
+  "name": "allowance",
+  "version": "1.0.0",
+  "scripts": {
+    "dev": "vite dev",
+    "build": "vite build",
+    "typecheck": "tsc",
+    "db:migrate:local": "wrangler d1 migrations apply allowance --local",
+    "db:migrate:remote": "wrangler d1 migrations apply allowance --remote",
+    "deploy": "npm run build && wrangler deploy",
+    "import:history": "node scripts/import-history.mjs"
+  },
+  "description": "Allowance tracker for Fletcher, Preston and Phoenix",
+  "dependencies": {
+    "hono": "^4.13.28"
+  },
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "^1.72.4",
+    "@cloudflare/workers-types": "^4.20260702.1",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^5.2.0",
+    "node": "^22.24.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "typescript": "^7.1.2",
+    "vite": "^7.3.8",
+    "wrangler": "^4.177.0"
+  },
+  "private": true,
+  "type": "module"
+}
