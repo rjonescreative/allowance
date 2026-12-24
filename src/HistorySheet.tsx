@@ -95,7 +95,10 @@ export function HistorySheet({
                     {tx.source === "import" ? " · imported" : tx.deviceLabel ? ` · ${tx.deviceLabel}` : ""}
                   </span>
                 </div>
-                <span className={`tx-amt ${tx.amountCents < 0 ? "neg" : "pos"}`}>{signedMoney(tx.amountCents)}</span>
+                <span className="tx-money">
+                  <span className={`tx-amt ${tx.amountCents < 0 ? "neg" : "pos"}`}>{signedMoney(tx.amountCents)}</span>
+                  <span className="tx-bal">{money(tx.balanceAfterCents)}</span>
+                </span>
                 <button className="tx-del" aria-label={`Delete ${tx.note}`} onClick={() => remove(tx)}>
                   ×
                 </button>

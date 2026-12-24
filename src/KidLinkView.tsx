@@ -218,7 +218,10 @@ function KidHistory({ code, name, total, onClose }: { code: string; name: string
                 <div className="tx-main">
                   <span className="tx-note">{tx.note}</span>
                 </div>
-                <span className={`tx-amt ${tx.amountCents < 0 ? "neg" : "pos"}`}>{signedMoney(tx.amountCents)}</span>
+                <span className="tx-money">
+                  <span className={`tx-amt ${tx.amountCents < 0 ? "neg" : "pos"}`}>{signedMoney(tx.amountCents)}</span>
+                  <span className="tx-bal">{money(tx.balanceAfterCents)}</span>
+                </span>
               </li>
             ))}
           </ul>

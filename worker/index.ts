@@ -230,6 +230,14 @@ app.put("/api/kids/:id/photo", requireDevice, requireAdult, async (c) => {
 
 // ---------- transactions ----------
 
+/**
+ * Every transaction with the kid's balance right after it, like a bank statement.
+ * Runs in display order (time, then entry order) so each line follows from the one before.
+ */
+const WITH_BALANCE =
+  "SELECT *, SUM(amount_cents) OVER (PARTITION BY kid_id ORDER BY created_at, id ROWS UNBOUNDED PRECEDING) AS balance_after " +
+  "FROM transactions";
+
 app.get("/api/transactions", requireDevice, requireAdult, async (c) => {
   const kidId = c.req.query("kid");
   // Cursor = "<createdAt>|<id>" of the last row seen (rows are ordered by time, then id).
@@ -246,9 +254,10 @@ app.get("/api/transactions", requireDevice, requireAdult, async (c) => {
     args.push(beforeAt, beforeAt, Number(beforeId));
   }
   const sql =
+    `WITH t AS (${WITH_BALANCE}) ` +
     "SELECT t.id, t.kid_id AS kidId, k.name AS kidName, t.amount_cents AS amountCents, t.note, " +
-    "t.created_at AS createdAt, t.source, t.device_label AS deviceLabel " +
-    "FROM transactions t JOIN kids k ON k.id = t.kid_id " +
+    "t.created_at AS createdAt, t.source, t.device_label AS deviceLabel, t.balance_after AS balanceAfterCents " +
+    "FROM t JOIN kids k ON k.id = t.kid_id " +
     (where.length ? "WHERE " + where.join(" AND ") + " " : "") +
     "ORDER BY t.created_at DESC, t.id DESC LIMIT ?";
   const { results } = await c.env.DB.prepare(sql).bind(...args, limit).all();
@@ -353,7 +362,9 @@ app.get("/api/link/:code/transactions", async (c) => {
   const [beforeAt, beforeId] = (c.req.query("before") ?? "").split("|");
   const paged = Boolean(beforeAt && beforeId);
   const stmt = c.env.DB.prepare(
-    "SELECT id, amount_cents AS amountCents, note, created_at AS createdAt FROM transactions WHERE kid_id = ? " +
+    `WITH t AS (${WITH_BALANCE}) ` +
+      "SELECT id, amount_cents AS amountCents, note, created_at AS createdAt, balance_after AS balanceAfterCents " +
+      "FROM t WHERE kid_id = ? " +
       (paged ? "AND (created_at < ? OR (created_at = ? AND id < ?)) " : "") +
       "ORDER BY created_at DESC, id DESC LIMIT 100",
   );

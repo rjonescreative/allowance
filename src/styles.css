@@ -302,3 +302,8 @@ input:focus, select:focus { outline: none; border-color: var(--brand); }
 }
 .kid-history-btn:active { transform: scale(0.96); }
 .kid-view.themed .tx { padding-right: 14px; }
+
+/* Amount, with the running balance after it underneath (bank-statement style). */
+.tx-money { display: flex; flex-direction: column; align-items: flex-end; flex-shrink: 0; }
+.tx-bal { font-size: 0.78rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.tx-amt { font-variant-numeric: tabular-nums; }

@@ -11,6 +11,8 @@ export type Tx = {
   createdAt: string;
   source: "app" | "import";
   deviceLabel: string | null;
+  /** Kid's total right after this transaction. */
+  balanceAfterCents: number;
 };
 export type QuickButton = { amountCents: number; note: string };
 export type QuickButtons = { add: QuickButton; subtract: QuickButton };
@@ -74,7 +76,7 @@ export const api = {
   newKidLink: (kidId: string) => request<{ code: string }>("POST", `/api/kids/${kidId}/link`),
 };
 
-export type KidTx = { id: number; amountCents: number; note: string; createdAt: string };
+export type KidTx = { id: number; amountCents: number; note: string; createdAt: string; balanceAfterCents: number };
 export type LinkKid = { id: string; name: string; balanceCents: number; photoUpdated: number | null; theme: KidTheme };
 export type KidLink = { id: string; name: string; code: string };
 export const kidLinkUrl = (code: string) => `${location.origin}/k/${code}`;
